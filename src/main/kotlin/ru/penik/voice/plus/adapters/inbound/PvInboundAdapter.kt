@@ -274,7 +274,11 @@ class PvInboundAdapter : InboundGateway {
                         // Echo back PingPacket so local PV client's NettyUdpClient marks connected = true
                         val sec = secretUuid
                         if (sec != null && clientAddress != null) {
-                            val reply = PingPacket("127.0.0.1", localPort)
+                            val reply = if (!packet.serverIp.isNullOrBlank()) {
+                                PingPacket(packet.serverIp, packet.serverPort)
+                            } else {
+                                PingPacket("127.0.0.1", localPort)
+                            }
                             val encoded = PacketUdpCodec.encode(reply, sec)
                             if (encoded != null) {
                                 sock.send(DatagramPacket(encoded, encoded.size, clientAddress))
