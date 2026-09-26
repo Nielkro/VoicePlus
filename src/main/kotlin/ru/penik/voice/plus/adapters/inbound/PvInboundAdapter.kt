@@ -62,6 +62,7 @@ class PvInboundAdapter : InboundGateway {
     private var socket: DatagramSocket? = null
     private var running = false
     private var thread: Thread? = null
+    private var keepAliveThread: Thread? = null
 
     private var localPlayerUuid: UUID? = null
     private var localPvAesKey: ByteArray? = null
@@ -99,6 +100,28 @@ class PvInboundAdapter : InboundGateway {
             isDaemon = true
             start()
         }
+
+        keepAliveThread = Thread({
+            while (running) {
+                try {
+                    Thread.sleep(1000)
+                    val sock = socket ?: continue
+                    val sec = secretUuid ?: continue
+                    val addr = clientAddress ?: continue
+
+                    val ping = PingPacket("127.0.0.1", localPort)
+                    val encoded = PacketUdpCodec.encode(ping, sec)
+                    if (encoded != null) {
+                        sock.send(DatagramPacket(encoded, encoded.size, addr))
+                    }
+                } catch (_: InterruptedException) {
+                    break
+                } catch (_: Exception) {}
+            }
+        }, "VoicePlus-LocalPvKeepAlive").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     override fun stop() {
@@ -107,6 +130,8 @@ class PvInboundAdapter : InboundGateway {
         socket = null
         thread?.interrupt()
         thread = null
+        keepAliveThread?.interrupt()
+        keepAliveThread = null
         clientAddress = null
         knownClientSources.clear()
         localPvAesKey = null
