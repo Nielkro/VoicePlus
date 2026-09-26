@@ -122,7 +122,9 @@ class PvInboundAdapter : InboundGateway {
                     }
                 } catch (_: InterruptedException) {
                     break
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    LOGGER.error("Error in local PV KeepAlive loop", e)
+                }
             }
         }, "VoicePlus-LocalPvKeepAlive").apply {
             isDaemon = true
@@ -239,6 +241,7 @@ class PvInboundAdapter : InboundGateway {
     fun sendConfigToClient() {
         val encKey = encryptedAesKey ?: return
         val dist = configuredDistance.toInt().coerceIn(8, 48)
+        val distances = (listOf(8, 16, 24, 32, 48) + dist).distinct().sorted()
 
         val encryptionInfo = EncryptionInfo("AES/CBC/PKCS5Padding", encKey)
         val captureInfo = CaptureInfo(
@@ -258,7 +261,7 @@ class PvInboundAdapter : InboundGateway {
             VoiceActivation.PROXIMITY_NAME,
             "pv.activation.proximity",
             "plasmovoice:textures/icons/microphone.png",
-            listOf(8, 16, 24, 32, 48),
+            distances,
             dist,
             true,
             false,
