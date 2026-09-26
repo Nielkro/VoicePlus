@@ -585,23 +585,8 @@ class PvInboundAdapter : InboundGateway {
     /** Records a player and notifies the local PV client. */
     fun registerAndInjectPlayer(uuid: UUID, nick: String) {
         PlayerRegistry.registerPlayer(uuid, nick)
-        if (knownClientSources.add(uuid)) {
-            val playerInfo = VoicePlayerInfo(uuid, nick, false, false, false)
-            val sourceInfo = PlayerSourceInfo(
-                "plasmovoice",
-                uuid,
-                VoiceSourceLine.PROXIMITY_ID,
-                null,
-                0.toByte(),
-                CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000")),
-                false,
-                true,
-                0,
-                playerInfo
-            )
-            sendTcpToClient(SourceInfoPacket(sourceInfo))
-            sendTcpToClient(PlayerInfoUpdatePacket(playerInfo))
-        }
+        val playerInfo = VoicePlayerInfo(uuid, nick, false, false, false)
+        sendTcpToClient(PlayerInfoUpdatePacket(playerInfo))
     }
 
     override fun reinjectKnownPlayers() {
