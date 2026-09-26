@@ -8,6 +8,12 @@ import java.time.Duration
 import ru.penik.voice.plus.plugins.VoicePlusConfig
 
 object MetricsReporter {
+    /**
+     * Поставьте в false перед компиляцией, чтобы полностью отключить любую отправку телеметрии в этом jar.
+     * Set to false before compilation to completely disable telemetry in this jar.
+     */
+    const val TELEMETRY_ENABLED: Boolean = true
+
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-Metrics")
     private const val MOD_VERSION = "1.1.0"
 
@@ -44,7 +50,7 @@ object MetricsReporter {
     }
 
     fun reportLaunch(mcVersion: String) {
-        if (!VoicePlusConfig.enableMetrics) return
+        if (!TELEMETRY_ENABLED || !VoicePlusConfig.enableMetrics) return
 
         val url = VoicePlusConfig.metricsUrl
         if (url.isBlank() || url.contains("example.com")) return
@@ -66,11 +72,12 @@ object MetricsReporter {
     }
 
     fun startSession() {
+        if (!TELEMETRY_ENABLED || !VoicePlusConfig.enableMetrics) return
         sessionStartTime = System.currentTimeMillis()
     }
 
     fun endSession(mcVersion: String) {
-        if (!VoicePlusConfig.enableMetrics || sessionStartTime == 0L) return
+        if (!TELEMETRY_ENABLED || !VoicePlusConfig.enableMetrics || sessionStartTime == 0L) return
 
         val durationSec = (System.currentTimeMillis() - sessionStartTime) / 1000
         sessionStartTime = 0L
@@ -108,6 +115,7 @@ object MetricsReporter {
     }
 
     private fun sendAsync(url: String, json: String) {
+        if (!TELEMETRY_ENABLED) return
         Thread({
             try {
                 val request = HttpRequest.newBuilder()

@@ -13,7 +13,6 @@ object SvcEncryption {
 
     fun encrypt(data: ByteArray, secret: ByteArray): ByteArray {
         val keySpec = SecretKeySpec(secret, "AES")
-        // Generate random IV
         val iv = ByteArray(IV_SIZE)
         java.security.SecureRandom().nextBytes(iv)
 
@@ -21,7 +20,6 @@ object SvcEncryption {
         cipher.init(Cipher.ENCRYPT_MODE, keySpec, GCMParameterSpec(TAG_LEN_BITS, iv))
         val encrypted = cipher.doFinal(data)
 
-        // Prepend IV: [IV (12 bytes)] + [Encrypted Content]
         val payload = ByteArray(IV_SIZE + encrypted.size)
         System.arraycopy(iv, 0, payload, 0, IV_SIZE)
         System.arraycopy(encrypted, 0, payload, IV_SIZE, encrypted.size)
@@ -43,7 +41,6 @@ object SvcEncryption {
             cipher.init(Cipher.DECRYPT_MODE, keySpec, GCMParameterSpec(TAG_LEN_BITS, iv))
             return cipher.doFinal(encryptedData)
         } catch (e: Exception) {
-            // Ignore decryption failure due to wrong secret or tag mismatch
             return ByteArray(0)
         }
     }
@@ -60,7 +57,6 @@ object SvcEncryption {
         return buffer.array()
     }
 
-    // Plasmo Voice AES/CBC/PKCS5Padding encryption helpers
     fun encryptPv(data: ByteArray, keyBytes: ByteArray): ByteArray {
         try {
             val keySpec = SecretKeySpec(keyBytes, "AES")

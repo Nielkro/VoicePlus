@@ -15,35 +15,21 @@ import ru.penik.voice.plus.core.PlayerRegistry
 import ru.penik.voice.plus.core.UniversalVoicePacket
 import ru.penik.voice.plus.crypto.SvcEncryption
 
-/**
- * Inbound side: we PRETEND to be a Simple Voice Chat server for the local client.
- *
- * Merges the former LocalSvcProxyServer (UDP proxy on 127.0.0.1:24454, keepalive,
- * AES/GCM crypto, control-plane replies) and SvcPluginMessageBridge (SVC secret
- * handshake + PlayerState injection, both via reflection into SVC internals).
- *
- * SVC-specific reflection lives here on purpose — the known-player LIST is held in
- * [PlayerRegistry], but the ACT of injecting it into SVC is protocol-specific.
- */
 class SvcInboundAdapter : InboundGateway {
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-SvcInbound")
 
     private var micCb: ((UniversalVoicePacket) -> Unit)? = null
     override fun onMicAudio(cb: (UniversalVoicePacket) -> Unit) { micCb = cb }
 
-    // ===================== Local UDP proxy server =====================
     private var socket: DatagramSocket? = null
     private var running = false
     private var thread: Thread? = null
     private var keepAliveThread: Thread? = null
 
-    // Simple Voice Chat default port
     var localPort: Int = 24454
         private set
 
-    // Player UUID -> SVC Secret (16 bytes)
     private val playerSecrets = ConcurrentHashMap<UUID, ByteArray>()
-    // Player UUID -> Local Client's UDP Socket Address
     private val clientAddresses = ConcurrentHashMap<UUID, java.net.SocketAddress>()
 
     override fun start() {
@@ -72,7 +58,6 @@ class SvcInboundAdapter : InboundGateway {
             start()
         }
 
-        // KeepAlive thread: periodically send KeepAlive packets (type 0x08) to clients
         keepAliveThread = Thread({
             while (running) {
                 try {
@@ -104,33 +89,25 @@ class SvcInboundAdapter : InboundGateway {
         clientAddresses.clear()
         LOGGER.info("Local SVC virtual server stopped")
     }
-    // PLACEHOLDER_PROXY
 
     fun registerPlayerSecret(playerUuid: UUID, secretBytes: ByteArray) {
         playerSecrets[playerUuid] = secretBytes
         LOGGER.info("Registered local SVC secret for player $playerUuid")
     }
 
-    /** Encrypts and sends a packet from the virtual server to the local SVC client. */
     fun sendToLocalClient(playerUuid: UUID, packetType: Byte, payload: ByteArray) {
-        // There is only one real local client connected to this proxy. Audio for OTHER
-        // players won't have their own address, so forward ALL outgoing packets to the
-        // single connected local client (the player running the game).
         val clientAddress = clientAddresses.values.firstOrNull() ?: return
         val localPlayerUuid = clientAddresses.keys.firstOrNull() ?: return
         val secretBytes = playerSecrets[localPlayerUuid] ?: return
         val socket = socket ?: return
 
         try {
-            // 1. Raw inner packet: [packetType (1 byte)] + [payload]
             val inner = ByteArray(1 + payload.size)
             inner[0] = packetType
             System.arraycopy(payload, 0, inner, 1, payload.size)
 
-            // 2. Encrypt inner packet using AES/GCM/NoPadding (Simple Voice Chat standard)
             val encrypted = SvcEncryption.encrypt(inner, secretBytes)
 
-            // 3. Outer UDP message: [MAGIC_BYTE (1 byte)] + [Encrypted Payload as MC Byte Array]
             val buf = Unpooled.buffer()
             buf.writeByte(0b11111111.toInt()) // MAGIC_BYTE
             val friendlyBuf = FriendlyByteBuf(buf)
@@ -167,12 +144,10 @@ class SvcInboundAdapter : InboundGateway {
                 }
 
                 val playerUuid = friendlyBuf.readUUID()
-                // Save/update client address to forward packets back
                 clientAddresses[playerUuid] = datagram.socketAddress
 
                 var secretBytes = playerSecrets[playerUuid]
                 if (secretBytes == null) {
-                    // Fallback to the first registered secret since we are on the client proxy
                     secretBytes = playerSecrets.values.firstOrNull()
                 }
                 if (secretBytes == null) continue
@@ -201,13 +176,10 @@ class SvcInboundAdapter : InboundGateway {
         } else if (packetType == 0x09.toByte()) { // ConnectionCheckPacket
             LOGGER.info("Received ConnectionCheckPacket from local SVC client, sending ConnectionCheckAckPacket")
             sendToLocalClient(playerUuid, 0x0a.toByte(), ByteArray(0))
-            // Also send a KeepAlive packet immediately to establish keepAlive timer on client
             sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
         } else if (packetType == 0x08.toByte()) { // KeepAlivePacket (0x08 in registry)
-            // Reply with KeepAlive packet to local client to reset their timeout timer
             sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
         } else if (packetType == 0x07.toByte()) { // PingPacket
-            // Extract ping ID (long) and reply with PongPacket (type 0x08)
             try {
                 val input = com.google.common.io.ByteStreams.newDataInput(payload)
                 val pingId = input.readLong()
