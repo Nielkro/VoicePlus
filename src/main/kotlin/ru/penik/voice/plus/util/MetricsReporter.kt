@@ -12,7 +12,7 @@ object MetricsReporter {
      * Поставьте в false перед компиляцией, чтобы полностью отключить любую отправку телеметрии в этом jar.
      * Set to false before compilation to completely disable telemetry in this jar.
      */
-    const val TELEMETRY_ENABLED: Boolean = true
+    const val TELEMETRY_ENABLED: Boolean = false
 
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-Metrics")
     private const val MOD_VERSION = "1.1.0"

@@ -132,7 +132,10 @@ object VoicePlusPV2SVC : ClientModInitializer {
 				BridgeMode.SVC_TO_PV -> {
 					LOGGER.info("Activated SVC Client ⟷ PV Server bridge")
 				}
-				null, BridgeMode.DISABLED -> {
+				null, BridgeMode.DISABLED, BridgeMode.AUTO -> {
+					LOGGER.info("VoicePlus bridge is idle (pass-through / disabled)")
+				}
+				else -> {
 					LOGGER.info("VoicePlus bridge is idle (pass-through / disabled)")
 				}
 			}
