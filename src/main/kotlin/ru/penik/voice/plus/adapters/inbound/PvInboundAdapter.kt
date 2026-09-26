@@ -25,6 +25,7 @@ import su.plo.voice.proto.data.audio.codec.CodecInfo
 import su.plo.voice.proto.data.audio.line.VoiceSourceLine
 import su.plo.voice.proto.data.audio.source.PlayerSourceInfo
 import su.plo.voice.proto.data.encryption.EncryptionInfo
+import su.plo.voice.proto.data.player.VoicePlayerInfo
 import su.plo.voice.proto.packets.Packet
 import su.plo.voice.proto.packets.PacketDirection
 import su.plo.voice.proto.packets.tcp.PacketTcpCodec
