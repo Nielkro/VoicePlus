@@ -4,7 +4,15 @@ import java.io.File
 import java.util.Properties
 import ru.penik.voice.plus.util.MetricsReporter
 
+enum class BridgeMode {
+    AUTO,
+    SVC_TO_PV,
+    PV_TO_SVC,
+    DISABLED
+}
+
 object VoicePlusConfig {
+    var bridgeMode: BridgeMode = BridgeMode.AUTO
     var socksHost: String = ""
     var socksPort: Int = 1080
     var socksUser: String = ""
@@ -28,6 +36,13 @@ object VoicePlusConfig {
             try {
                 val props = Properties()
                 configFile.inputStream().use { props.load(it) }
+                bridgeMode = props.getProperty("bridgeMode", "AUTO").let { str ->
+                    try {
+                        BridgeMode.valueOf(str.uppercase())
+                    } catch (_: Exception) {
+                        BridgeMode.AUTO
+                    }
+                }
                 socksHost = props.getProperty("socksHost", "")
                 socksPort = props.getProperty("socksPort", "1080").toIntOrNull() ?: 1080
                 socksUser = props.getProperty("socksUser", "")
@@ -52,6 +67,7 @@ object VoicePlusConfig {
         val configFile = File(configDir, "voiceplus.properties")
         try {
             val props = Properties()
+            props.setProperty("bridgeMode", bridgeMode.name)
             props.setProperty("socksHost", socksHost)
             props.setProperty("socksPort", socksPort.toString())
             props.setProperty("socksUser", socksUser)

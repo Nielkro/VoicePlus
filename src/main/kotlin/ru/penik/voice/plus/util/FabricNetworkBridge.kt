@@ -37,6 +37,83 @@ class PlasmoVoicePayload(val data: ByteArray) : CustomPacketPayload {
     }
 }
 
+class SvcRequestSecretPayload(val compatibilityVersion: Int = 20) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SvcRequestSecretPayload> = TYPE
+
+    companion object {
+        //? if <=1.21.4 {
+        val ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("voicechat", "request_secret")
+        //?} else {
+        /*val ID: Identifier = Identifier.fromNamespaceAndPath("voicechat", "request_secret")*/
+        //?}
+
+        val TYPE: CustomPacketPayload.Type<SvcRequestSecretPayload> = CustomPacketPayload.Type(ID)
+
+        val CODEC: StreamCodec<ByteBuf, SvcRequestSecretPayload> = object : StreamCodec<ByteBuf, SvcRequestSecretPayload> {
+            override fun encode(buf: ByteBuf, payload: SvcRequestSecretPayload) {
+                buf.writeInt(payload.compatibilityVersion)
+            }
+
+            override fun decode(buf: ByteBuf): SvcRequestSecretPayload {
+                val version = buf.readInt()
+                return SvcRequestSecretPayload(version)
+            }
+        }
+    }
+}
+
+class SvcSecretPayload(val data: ByteArray) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SvcSecretPayload> = TYPE
+
+    companion object {
+        //? if <=1.21.4 {
+        val ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("voicechat", "secret")
+        //?} else {
+        /*val ID: Identifier = Identifier.fromNamespaceAndPath("voicechat", "secret")*/
+        //?}
+
+        val TYPE: CustomPacketPayload.Type<SvcSecretPayload> = CustomPacketPayload.Type(ID)
+
+        val CODEC: StreamCodec<ByteBuf, SvcSecretPayload> = object : StreamCodec<ByteBuf, SvcSecretPayload> {
+            override fun encode(buf: ByteBuf, payload: SvcSecretPayload) {
+                buf.writeBytes(payload.data)
+            }
+
+            override fun decode(buf: ByteBuf): SvcSecretPayload {
+                val bytes = ByteArray(buf.readableBytes())
+                buf.readBytes(bytes)
+                return SvcSecretPayload(bytes)
+            }
+        }
+    }
+}
+
+class SvcStatesPayload(val data: ByteArray) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SvcStatesPayload> = TYPE
+
+    companion object {
+        //? if <=1.21.4 {
+        val ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("voicechat", "states")
+        //?} else {
+        /*val ID: Identifier = Identifier.fromNamespaceAndPath("voicechat", "states")*/
+        //?}
+
+        val TYPE: CustomPacketPayload.Type<SvcStatesPayload> = CustomPacketPayload.Type(ID)
+
+        val CODEC: StreamCodec<ByteBuf, SvcStatesPayload> = object : StreamCodec<ByteBuf, SvcStatesPayload> {
+            override fun encode(buf: ByteBuf, payload: SvcStatesPayload) {
+                buf.writeBytes(payload.data)
+            }
+
+            override fun decode(buf: ByteBuf): SvcStatesPayload {
+                val bytes = ByteArray(buf.readableBytes())
+                buf.readBytes(bytes)
+                return SvcStatesPayload(bytes)
+            }
+        }
+    }
+}
+
 object FabricNetworkBridge {
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-NetworkBridge")
 
@@ -63,11 +140,44 @@ object FabricNetworkBridge {
         }
     }
 
+    fun initSvc(onSecretReceived: (ByteArray) -> Unit, onStatesReceived: (ByteArray) -> Unit) {
+        try {
+            //? if <26.1 {
+            PayloadTypeRegistry.playC2S().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+            PayloadTypeRegistry.playS2C().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
+            PayloadTypeRegistry.playS2C().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)
+            //?} else {
+            /*PayloadTypeRegistry.serverboundPlay().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+            PayloadTypeRegistry.clientboundPlay().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
+            PayloadTypeRegistry.clientboundPlay().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)*/
+            //?}
+
+            ClientPlayNetworking.registerGlobalReceiver(SvcSecretPayload.TYPE) { payload, _ ->
+                onSecretReceived(payload.data)
+            }
+            ClientPlayNetworking.registerGlobalReceiver(SvcStatesPayload.TYPE) { payload, _ ->
+                onStatesReceived(payload.data)
+            }
+            LOGGER.info("Successfully registered Simple Voice Chat network payloads and receivers")
+        } catch (e: Throwable) {
+            LOGGER.error("Failed to initialize SVC payloads in FabricNetworkBridge", e)
+        }
+    }
+
     fun send(bytes: ByteArray) {
         try {
             ClientPlayNetworking.send(PlasmoVoicePayload(bytes))
         } catch (e: Exception) {
             LOGGER.error("Failed to send packet via FabricNetworkBridge", e)
+        }
+    }
+
+    fun sendSvcRequestSecret(compatibilityVersion: Int = 20) {
+        try {
+            ClientPlayNetworking.send(SvcRequestSecretPayload(compatibilityVersion))
+            LOGGER.info("Sent SvcRequestSecretPayload (compat version $compatibilityVersion)")
+        } catch (e: Exception) {
+            LOGGER.error("Failed to send SvcRequestSecretPayload", e)
         }
     }
 }
