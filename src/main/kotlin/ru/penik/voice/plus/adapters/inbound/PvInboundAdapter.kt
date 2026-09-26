@@ -242,23 +242,23 @@ class PvInboundAdapter : InboundGateway {
         )
         val proximityLine = VoiceSourceLine(
             VoiceSourceLine.PROXIMITY_NAME,
-            "pv.line.proximity",
-            "",
+            "pv.activation.proximity",
+            "plasmovoice:textures/icons/speaker.png",
             1.0,
-            0,
+            1,
             null
         )
         val proximityActivation = VoiceActivation(
             VoiceActivation.PROXIMITY_NAME,
             "pv.activation.proximity",
-            "",
+            "plasmovoice:textures/icons/microphone.png",
             listOf(8, 16, 24, 32, 48),
             dist,
             true,
             false,
-            false,
+            true,
             null,
-            0
+            1
         )
         val permissions = mapOf(
             "pv.activation.proximity" to true,
@@ -275,6 +275,33 @@ class PvInboundAdapter : InboundGateway {
         )
         sendTcpToClient(configPacket)
         LOGGER.info("Sent ConfigPacket to local PV client (distance=$dist)")
+
+        // Proactively send LanguagePacket so client displays translated titles instead of pv.* keys
+        val langCode = try { Minecraft.getInstance().options.languageCode } catch (_: Throwable) { "en_us" }
+        sendLanguagePacket(langCode)
+    }
+
+    fun sendLanguagePacket(langCode: String) {
+        val isRu = langCode.startsWith("ru", ignoreCase = true)
+        val languageMap = if (isRu) {
+            mapOf(
+                "pv.activation.proximity" to "Поблизости",
+                "pv.line.proximity" to "Поблизости",
+                "pv.activation.priority" to "Приоритет",
+                "pv.activation.parent" to "Основной",
+                "pv.line.priority" to "Приоритет"
+            )
+        } else {
+            mapOf(
+                "pv.activation.proximity" to "Proximity",
+                "pv.line.proximity" to "Proximity",
+                "pv.activation.priority" to "Priority",
+                "pv.activation.parent" to "Parent",
+                "pv.line.priority" to "Priority"
+            )
+        }
+        sendTcpToClient(LanguagePacket(langCode, languageMap))
+        LOGGER.info("Sent LanguagePacket ($langCode) to local PV client")
     }
 
     /** Creates ConfigPacket compatible with both Plasmo Voice 2.1.8 and 2.1.10+. */
@@ -456,6 +483,42 @@ class PvInboundAdapter : InboundGateway {
 
     // ============================ Inbound Audio Delivery ============================
 
+    /** Handles client-to-server TCP packets received from local PV client. */
+    fun handleClientTcpPacket(bytes: ByteArray) {
+        try {
+            val input = ByteStreams.newDataInput(bytes)
+            val decodedOpt = PacketTcpCodec.decode(input, PacketDirection.SERVER)
+            if (!decodedOpt.isPresent) return
+            val packet = decodedOpt.get()
+
+            when (packet) {
+                is LanguageRequestPacket -> {
+                    sendLanguagePacket(packet.language)
+                }
+                is SourceInfoRequestPacket -> {
+                    val requestedId = packet.sourceId
+                    val nick = PlayerRegistry.knownPlayers[requestedId] ?: ("Player-" + requestedId.toString().take(6))
+                    val playerInfo = VoicePlayerInfo(requestedId, nick, false, false, false)
+                    val sourceInfo = PlayerSourceInfo(
+                        "plasmovoice",
+                        requestedId,
+                        VoiceSourceLine.PROXIMITY_ID,
+                        null,
+                        0.toByte(),
+                        CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000")),
+                        false,
+                        true,
+                        0,
+                        playerInfo
+                    )
+                    sendTcpToClient(SourceInfoPacket(sourceInfo))
+                }
+            }
+        } catch (e: Exception) {
+            LOGGER.error("Failed to handle client TCP packet in PvInboundAdapter", e)
+        }
+    }
+
     /** Deliver a remote voice packet to the local Plasmo Voice client as a SourceAudioPacket. */
     override fun deliverToClient(pkt: UniversalVoicePacket) {
         val sock = socket ?: return
@@ -480,7 +543,7 @@ class PvInboundAdapter : InboundGateway {
                     VoiceSourceLine.PROXIMITY_ID,
                     null,
                     0.toByte(),
-                    null,
+                    CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000")),
                     false,
                     true,
                     0,
@@ -498,7 +561,7 @@ class PvInboundAdapter : InboundGateway {
                 0.toByte(), // sourceState
                 encryptedAudio,
                 pkt.uuid, // sourceId = player UUID
-                pkt.distance
+                pkt.distance.toShort()
             )
 
             val encoded = PacketUdpCodec.encode(sourceAudioPacket, sec) ?: return
@@ -525,7 +588,7 @@ class PvInboundAdapter : InboundGateway {
                 VoiceSourceLine.PROXIMITY_ID,
                 null,
                 0.toByte(),
-                null,
+                CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000")),
                 false,
                 true,
                 0,
