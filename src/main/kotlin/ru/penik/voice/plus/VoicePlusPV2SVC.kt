@@ -123,11 +123,6 @@ object VoicePlusPV2SVC : ClientModInitializer {
 				BridgeMode.PV_TO_SVC -> {
 					LOGGER.info("Activated PV Client ⟷ SVC Server bridge")
 					svcOutbound.requestSecret()
-					scheduler.schedule({
-						if (activeBridge == BridgeMode.PV_TO_SVC) {
-							svcOutbound.requestSecret()
-						}
-					}, 1000, TimeUnit.MILLISECONDS)
 				}
 				BridgeMode.SVC_TO_PV -> {
 					LOGGER.info("Activated SVC Client ⟷ PV Server bridge")

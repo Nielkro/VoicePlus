@@ -110,12 +110,12 @@ class PvInboundAdapter : InboundGateway {
         keepAliveThread = Thread({
             while (running) {
                 try {
-                    Thread.sleep(1000)
+                    Thread.sleep(500)
                     val sock = socket ?: continue
                     val sec = secretUuid ?: continue
                     val addr = clientAddress ?: continue
 
-                    val ping = PingPacket("127.0.0.1", localPort)
+                    val ping = PingPacket()
                     val encoded = PacketUdpCodec.encode(ping, sec)
                     if (encoded != null) {
                         sock.send(DatagramPacket(encoded, encoded.size, addr))
@@ -153,6 +153,11 @@ class PvInboundAdapter : InboundGateway {
      * Starts the local server and initiates handshake with the local PV client.
      */
     fun onServerConnectionEstablished(playerUuid: UUID, svcSecretBytes: ByteArray, voiceChatDistance: Double) {
+        if (running && this.localPlayerUuid == playerUuid && this.secretUuid != null) {
+            LOGGER.info("PvInboundAdapter already initialized for player $playerUuid")
+            return
+        }
+
         this.localPlayerUuid = playerUuid
         this.configuredDistance = voiceChatDistance
         start()
@@ -438,11 +443,7 @@ class PvInboundAdapter : InboundGateway {
                         // Echo back PingPacket so local PV client's NettyUdpClient marks connected = true
                         val sec = secretUuid
                         if (sec != null && clientAddress != null) {
-                            val reply = if (!packet.serverIp.isNullOrBlank()) {
-                                PingPacket(packet.serverIp, packet.serverPort)
-                            } else {
-                                PingPacket("127.0.0.1", localPort)
-                            }
+                            val reply = PingPacket()
                             val encoded = PacketUdpCodec.encode(reply, sec)
                             if (encoded != null) {
                                 sock.send(DatagramPacket(encoded, encoded.size, clientAddress))
