@@ -114,6 +114,31 @@ class SvcStatesPayload(val data: ByteArray) : CustomPacketPayload {
     }
 }
 
+class SvcUpdateStatePayload(val disabled: Boolean = false) : CustomPacketPayload {
+    override fun type(): CustomPacketPayload.Type<SvcUpdateStatePayload> = TYPE
+
+    companion object {
+        //? if <=1.21.4 {
+        val ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("voicechat", "update_state")
+        //?} else {
+        /*val ID: Identifier = Identifier.fromNamespaceAndPath("voicechat", "update_state")*/
+        //?}
+
+        val TYPE: CustomPacketPayload.Type<SvcUpdateStatePayload> = CustomPacketPayload.Type(ID)
+
+        val CODEC: StreamCodec<ByteBuf, SvcUpdateStatePayload> = object : StreamCodec<ByteBuf, SvcUpdateStatePayload> {
+            override fun encode(buf: ByteBuf, payload: SvcUpdateStatePayload) {
+                buf.writeBoolean(payload.disabled)
+            }
+
+            override fun decode(buf: ByteBuf): SvcUpdateStatePayload {
+                val disabled = buf.readBoolean()
+                return SvcUpdateStatePayload(disabled)
+            }
+        }
+    }
+}
+
 object FabricNetworkBridge {
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-NetworkBridge")
 
@@ -149,10 +174,12 @@ object FabricNetworkBridge {
             try {
                 //? if <26.1 {
                 PayloadTypeRegistry.playC2S().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+                PayloadTypeRegistry.playC2S().register(SvcUpdateStatePayload.TYPE, SvcUpdateStatePayload.CODEC)
                 PayloadTypeRegistry.playS2C().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
                 PayloadTypeRegistry.playS2C().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)
                 //?} else {
                 /*PayloadTypeRegistry.serverboundPlay().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+                PayloadTypeRegistry.serverboundPlay().register(SvcUpdateStatePayload.TYPE, SvcUpdateStatePayload.CODEC)
                 PayloadTypeRegistry.clientboundPlay().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
                 PayloadTypeRegistry.clientboundPlay().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)*/
                 //?}
@@ -189,6 +216,15 @@ object FabricNetworkBridge {
             LOGGER.info("Sent SvcRequestSecretPayload (compat version $compatibilityVersion)")
         } catch (e: Exception) {
             LOGGER.error("Failed to send SvcRequestSecretPayload", e)
+        }
+    }
+
+    fun sendSvcUpdateState(disabled: Boolean = false) {
+        try {
+            ClientPlayNetworking.send(SvcUpdateStatePayload(disabled))
+            LOGGER.info("Sent SvcUpdateStatePayload (disabled=$disabled)")
+        } catch (e: Exception) {
+            LOGGER.error("Failed to send SvcUpdateStatePayload", e)
         }
     }
 }

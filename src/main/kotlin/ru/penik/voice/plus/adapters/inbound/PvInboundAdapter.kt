@@ -611,11 +611,21 @@ class PvInboundAdapter : InboundGateway {
     /** Sends PlayerListPacket with known players to the local client. */
     fun syncPlayerStates() {
         try {
-            val players = PlayerRegistry.knownPlayers.map { (uuid, nick) ->
-                VoicePlayerInfo(uuid, nick, false, false, false)
+            val localUuid = localPlayerUuid ?: ProfileUtils.getLocalPlayerUuid()
+            val localNick = Minecraft.getInstance().player?.gameProfile?.name ?: "LocalPlayer"
+            val allPlayers = mutableListOf<VoicePlayerInfo>()
+            if (localUuid != null) {
+                val localInfo = VoicePlayerInfo(localUuid, localNick, false, false, false)
+                allPlayers.add(localInfo)
+                sendTcpToClient(PlayerInfoUpdatePacket(localInfo))
             }
-            if (players.isNotEmpty()) {
-                sendTcpToClient(PlayerListPacket(players))
+            PlayerRegistry.knownPlayers.forEach { (uuid, nick) ->
+                if (uuid != localUuid) {
+                    allPlayers.add(VoicePlayerInfo(uuid, nick, false, false, false))
+                }
+            }
+            if (allPlayers.isNotEmpty()) {
+                sendTcpToClient(PlayerListPacket(allPlayers))
             }
         } catch (e: Exception) {
             LOGGER.error("Failed to sync player states to local PV client", e)

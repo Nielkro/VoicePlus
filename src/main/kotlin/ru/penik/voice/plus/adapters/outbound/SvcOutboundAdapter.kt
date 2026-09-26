@@ -105,6 +105,7 @@ class SvcOutboundAdapter : OutboundGateway {
             LOGGER.info("Received SecretPacket from SVC server: host=$ip, port=$port, playerUuid=$playerUuid, distance=$distance, keepAlive=$keepAlive")
 
             udpConnect(ip, port, secret, playerUuid, keepAlive)
+            FabricNetworkBridge.sendSvcUpdateState(false)
             onConnectionEstablished?.invoke(playerUuid, secret, distance)
         } catch (e: Exception) {
             LOGGER.error("Failed to parse SecretPacket from SVC server", e)
