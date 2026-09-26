@@ -24,7 +24,6 @@ import su.plo.voice.proto.data.audio.capture.VoiceActivation
 import su.plo.voice.proto.data.audio.codec.CodecInfo
 import su.plo.voice.proto.data.audio.line.VoiceSourceLine
 import su.plo.voice.proto.data.audio.source.PlayerSourceInfo
-import su.plo.voice.proto.data.config.PlayerIconConfig
 import su.plo.voice.proto.data.encryption.EncryptionInfo
 import su.plo.voice.proto.data.player.VoicePlayerInfo
 import su.plo.voice.proto.packets.Packet
@@ -209,14 +208,13 @@ class PvInboundAdapter : InboundGateway {
                 null,
                 0
             )
-            val configPacket = ConfigPacket(
+            val configPacket = createConfigPacket(
                 UUID.randomUUID(),
                 captureInfo,
                 encryptionInfo,
                 setOf(proximityLine),
                 setOf(proximityActivation),
-                emptyMap(),
-                PlayerIconConfig()
+                emptyMap()
             )
             sendTcpToClient(configPacket)
             LOGGER.info("Sent ConfigPacket to local PV client (distance=$dist)")
@@ -226,6 +224,37 @@ class PvInboundAdapter : InboundGateway {
         } catch (e: Exception) {
             LOGGER.error("Failed to initialize session with local Plasmo Voice client", e)
         }
+    }
+
+    /** Creates ConfigPacket compatible with both Plasmo Voice 2.1.8 and 2.1.10+. */
+    private fun createConfigPacket(
+        serverId: UUID,
+        captureInfo: CaptureInfo,
+        encryptionInfo: EncryptionInfo,
+        sourceLines: Set<VoiceSourceLine>,
+        activations: Set<VoiceActivation>,
+        permissions: Map<String, Boolean>
+    ): Packet<*> {
+        val constructor = ConfigPacket::class.java.constructors.first { it.parameterTypes.size == 7 }
+        val lastParamType = constructor.parameterTypes[6]
+        val lastParam: Any = if (Set::class.java.isAssignableFrom(lastParamType) || Collection::class.java.isAssignableFrom(lastParamType)) {
+            emptySet<Any>()
+        } else {
+            try {
+                lastParamType.getDeclaredConstructor().newInstance()
+            } catch (_: Throwable) {
+                lastParamType.constructors.first().newInstance()
+            }
+        }
+        return constructor.newInstance(
+            serverId,
+            captureInfo,
+            encryptionInfo,
+            sourceLines,
+            activations,
+            permissions,
+            lastParam
+        ) as Packet<*>
     }
 
     /** Sends a TCP packet to the local Plasmo Voice client via its channel handler. */
@@ -249,6 +278,28 @@ class PvInboundAdapter : InboundGateway {
 
     // ============================ Local UDP Server ============================
 
+    /** Decodes UDP packet across all Plasmo Voice versions (1-arg vs 2-args decode). */
+    @Suppress("UNCHECKED_CAST")
+    private fun decodeUdpPacket(input: com.google.common.io.ByteArrayDataInput): java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp> {
+        return try {
+            val method1 = PacketUdpCodec::class.java.methods.firstOrNull { 
+                it.name == "decode" && it.parameterTypes.size == 1 
+            }
+            if (method1 != null) {
+                method1.invoke(null, input) as java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp>
+            } else {
+                val method2 = PacketUdpCodec::class.java.methods.firstOrNull { 
+                    it.name == "decode" && it.parameterTypes.size == 2 
+                }
+                val dirClass = Class.forName("su.plo.voice.proto.packets.PacketDirection")
+                val dir = dirClass.enumConstants.first { (it as Enum<*>).name == "SERVER" || (it as Enum<*>).name == "ANY" }
+                method2?.invoke(null, input, dir) as? java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp> ?: java.util.Optional.empty()
+            }
+        } catch (_: Throwable) {
+            java.util.Optional.empty()
+        }
+    }
+
     private fun listenLoop() {
         val buffer = ByteArray(4096)
         while (running) {
@@ -263,7 +314,7 @@ class PvInboundAdapter : InboundGateway {
                 System.arraycopy(buffer, 0, data, 0, datagram.length)
 
                 val input = ByteStreams.newDataInput(data)
-                val decodedOpt = PacketUdpCodec.decode(input, PacketDirection.SERVER)
+                val decodedOpt = decodeUdpPacket(input)
                 if (!decodedOpt.isPresent) continue
 
                 val packetUdp = decodedOpt.get()

@@ -305,6 +305,27 @@ class PvOutboundAdapter : OutboundGateway {
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun decodeUdpPacket(input: com.google.common.io.ByteArrayDataInput): java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp> {
+        return try {
+            val method1 = su.plo.voice.proto.packets.udp.PacketUdpCodec::class.java.methods.firstOrNull { 
+                it.name == "decode" && it.parameterTypes.size == 1 
+            }
+            if (method1 != null) {
+                method1.invoke(null, input) as java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp>
+            } else {
+                val method2 = su.plo.voice.proto.packets.udp.PacketUdpCodec::class.java.methods.firstOrNull { 
+                    it.name == "decode" && it.parameterTypes.size == 2 
+                }
+                val dirClass = Class.forName("su.plo.voice.proto.packets.PacketDirection")
+                val dir = dirClass.enumConstants.first { (it as Enum<*>).name == "CLIENT" || (it as Enum<*>).name == "ANY" }
+                method2?.invoke(null, input, dir) as? java.util.Optional<su.plo.voice.proto.packets.udp.PacketUdp> ?: java.util.Optional.empty()
+            }
+        } catch (_: Throwable) {
+            java.util.Optional.empty()
+        }
+    }
+
     private fun listenLoop() {
         val buffer = ByteArray(4096)
         while (udpRunning) {
@@ -317,7 +338,7 @@ class PvOutboundAdapter : OutboundGateway {
                 System.arraycopy(buffer, 0, data, 0, datagram.length)
 
                 val input = ByteStreams.newDataInput(data)
-                val decodedOpt = su.plo.voice.proto.packets.udp.PacketUdpCodec.decode(input, su.plo.voice.proto.packets.PacketDirection.CLIENT)
+                val decodedOpt = decodeUdpPacket(input)
                 if (!decodedOpt.isPresent) continue
 
                 val packetUdp = decodedOpt.get()
