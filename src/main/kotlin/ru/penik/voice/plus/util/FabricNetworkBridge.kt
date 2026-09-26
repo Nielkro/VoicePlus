@@ -119,22 +119,26 @@ object FabricNetworkBridge {
 
     fun init(onPacketReceived: (ByteArray) -> Unit) {
         try {
-            //? if <26.1 {
-            PayloadTypeRegistry.playS2C().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.playC2S().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.configurationS2C().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.configurationC2S().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            //?} else {
-            /*PayloadTypeRegistry.clientboundPlay().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.serverboundPlay().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.clientboundConfiguration().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
-            PayloadTypeRegistry.serverboundConfiguration().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)*/
-            //?}
+            try {
+                //? if <26.1 {
+                PayloadTypeRegistry.playS2C().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.playC2S().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.configurationS2C().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.configurationC2S().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                //?} else {
+                /*PayloadTypeRegistry.clientboundPlay().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.serverboundPlay().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.clientboundConfiguration().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)
+                PayloadTypeRegistry.serverboundConfiguration().register(PlasmoVoicePayload.TYPE, PlasmoVoicePayload.CODEC)*/
+                //?}
+            } catch (_: IllegalArgumentException) {}
 
-            ClientPlayNetworking.registerGlobalReceiver(PlasmoVoicePayload.TYPE) { payload, _ ->
-                onPacketReceived(payload.data)
-            }
-            LOGGER.info("Successfully registered Plasmo Voice network payloads and receiver")
+            try {
+                ClientPlayNetworking.registerGlobalReceiver(PlasmoVoicePayload.TYPE) { payload, _ ->
+                    onPacketReceived(payload.data)
+                }
+            } catch (_: IllegalArgumentException) {}
+            LOGGER.info("Successfully initialized Plasmo Voice network bridge")
         } catch (e: Throwable) {
             LOGGER.error("Failed to initialize FabricNetworkBridge", e)
         }
@@ -142,23 +146,30 @@ object FabricNetworkBridge {
 
     fun initSvc(onSecretReceived: (ByteArray) -> Unit, onStatesReceived: (ByteArray) -> Unit) {
         try {
-            //? if <26.1 {
-            PayloadTypeRegistry.playC2S().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
-            PayloadTypeRegistry.playS2C().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
-            PayloadTypeRegistry.playS2C().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)
-            //?} else {
-            /*PayloadTypeRegistry.serverboundPlay().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
-            PayloadTypeRegistry.clientboundPlay().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
-            PayloadTypeRegistry.clientboundPlay().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)*/
-            //?}
+            try {
+                //? if <26.1 {
+                PayloadTypeRegistry.playC2S().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+                PayloadTypeRegistry.playS2C().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
+                PayloadTypeRegistry.playS2C().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)
+                //?} else {
+                /*PayloadTypeRegistry.serverboundPlay().register(SvcRequestSecretPayload.TYPE, SvcRequestSecretPayload.CODEC)
+                PayloadTypeRegistry.clientboundPlay().register(SvcSecretPayload.TYPE, SvcSecretPayload.CODEC)
+                PayloadTypeRegistry.clientboundPlay().register(SvcStatesPayload.TYPE, SvcStatesPayload.CODEC)*/
+                //?}
+            } catch (_: IllegalArgumentException) {}
 
-            ClientPlayNetworking.registerGlobalReceiver(SvcSecretPayload.TYPE) { payload, _ ->
-                onSecretReceived(payload.data)
-            }
-            ClientPlayNetworking.registerGlobalReceiver(SvcStatesPayload.TYPE) { payload, _ ->
-                onStatesReceived(payload.data)
-            }
-            LOGGER.info("Successfully registered Simple Voice Chat network payloads and receivers")
+            try {
+                ClientPlayNetworking.registerGlobalReceiver(SvcSecretPayload.TYPE) { payload, _ ->
+                    onSecretReceived(payload.data)
+                }
+            } catch (_: IllegalArgumentException) {}
+
+            try {
+                ClientPlayNetworking.registerGlobalReceiver(SvcStatesPayload.TYPE) { payload, _ ->
+                    onStatesReceived(payload.data)
+                }
+            } catch (_: IllegalArgumentException) {}
+            LOGGER.info("Successfully initialized Simple Voice Chat network bridge")
         } catch (e: Throwable) {
             LOGGER.error("Failed to initialize SVC payloads in FabricNetworkBridge", e)
         }

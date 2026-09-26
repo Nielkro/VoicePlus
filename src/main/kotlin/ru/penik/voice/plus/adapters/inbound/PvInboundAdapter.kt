@@ -73,9 +73,14 @@ class PvInboundAdapter : InboundGateway {
     private var clientPacketsSent = 0
     private var micPacketsReceived = 0
 
+    private var configSent = false
+    private var encryptedAesKey: ByteArray? = null
+    private var configuredDistance: Double = 48.0
+
     override fun start() {
         if (running) return
         running = true
+        configSent = false
 
         var attempts = 0
         var bound = false
@@ -126,6 +131,8 @@ class PvInboundAdapter : InboundGateway {
 
     override fun stop() {
         running = false
+        configSent = false
+        encryptedAesKey = null
         socket?.close()
         socket = null
         thread?.interrupt()
@@ -146,6 +153,7 @@ class PvInboundAdapter : InboundGateway {
      */
     fun onServerConnectionEstablished(playerUuid: UUID, svcSecretBytes: ByteArray, voiceChatDistance: Double) {
         this.localPlayerUuid = playerUuid
+        this.configuredDistance = voiceChatDistance
         start()
 
         if (localPvAesKey == null) {
@@ -173,10 +181,12 @@ class PvInboundAdapter : InboundGateway {
             // 1. Send PlayerInfoRequestPacket to initialize ModServerConnection and generate KeyPair
             val reqPacket = PlayerInfoRequestPacket()
             val encodedReq = PacketTcpCodec.encode(reqPacket) ?: return
-            val receiveMethod = handler.javaClass.getDeclaredMethod("receive", Connection::class.java, ByteArray::class.java).apply {
-                isAccessible = true
-            }
-            receiveMethod.invoke(handler, connection, encodedReq)
+            val receiveMethod = handler.javaClass.declaredMethods.firstOrNull {
+                it.name == "receive" && it.parameterTypes.size == 2 &&
+                Connection::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                ByteArray::class.java.isAssignableFrom(it.parameterTypes[1])
+            }?.apply { isAccessible = true }
+            receiveMethod?.invoke(handler, connection, encodedReq)
             LOGGER.info("Sent PlayerInfoRequestPacket to local Plasmo Voice client")
 
             // 2. Obtain client's RSA public key
@@ -198,57 +208,73 @@ class PvInboundAdapter : InboundGateway {
             // 3. Encrypt local AES key with client's RSA public key
             val cipher = Cipher.getInstance("RSA")
             cipher.init(Cipher.ENCRYPT_MODE, clientPublicKey)
-            val encryptedAesKey = cipher.doFinal(aesKey)
+            val encAesKey = cipher.doFinal(aesKey)
+            this.encryptedAesKey = encAesKey
+            this.configuredDistance = voiceChatDistance
 
             // 4. Send ConnectionPacket
             val connPacket = ConnectionPacket(secUuid, "127.0.0.1", localPort)
             sendTcpToClient(connPacket)
             LOGGER.info("Sent ConnectionPacket to local PV client: 127.0.0.1:$localPort")
 
-            // 5. Send ConfigPacket
-            val encryptionInfo = EncryptionInfo("AES/CBC/PKCS5Padding", encryptedAesKey)
-            val captureInfo = CaptureInfo(
-                48000,
-                1024,
-                CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000"))
-            )
-            val proximityLine = VoiceSourceLine(
-                VoiceSourceLine.PROXIMITY_NAME,
-                "pv.line.proximity",
-                "",
-                1.0,
-                0,
-                null
-            )
-            val dist = voiceChatDistance.toInt().coerceIn(8, 48)
-            val proximityActivation = VoiceActivation(
-                VoiceActivation.PROXIMITY_NAME,
-                "pv.activation.proximity",
-                "",
-                listOf(8, 16, 24, 32, 48),
-                dist,
-                true,
-                false,
-                false,
-                null,
-                0
-            )
-            val configPacket = createConfigPacket(
-                UUID.randomUUID(),
-                captureInfo,
-                encryptionInfo,
-                setOf(proximityLine),
-                setOf(proximityActivation),
-                emptyMap()
-            )
-            sendTcpToClient(configPacket)
-            LOGGER.info("Sent ConfigPacket to local PV client (distance=$dist)")
-
-            // 6. Synchronize initial player list
-            syncPlayerStates()
+            // 5. Fallback timer to send ConfigPacket if UDP ping already fired or is delayed
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor().schedule({
+                if (!configSent) {
+                    sendConfigToClient()
+                    syncPlayerStates()
+                }
+            }, 100, java.util.concurrent.TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
             LOGGER.error("Failed to initialize session with local Plasmo Voice client", e)
         }
+    }
+
+    /** Sends ConfigPacket to the local client. */
+    fun sendConfigToClient() {
+        val encKey = encryptedAesKey ?: return
+        val dist = configuredDistance.toInt().coerceIn(8, 48)
+
+        val encryptionInfo = EncryptionInfo("AES/CBC/PKCS5Padding", encKey)
+        val captureInfo = CaptureInfo(
+            48000,
+            1024,
+            CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000"))
+        )
+        val proximityLine = VoiceSourceLine(
+            VoiceSourceLine.PROXIMITY_NAME,
+            "pv.line.proximity",
+            "",
+            1.0,
+            0,
+            null
+        )
+        val proximityActivation = VoiceActivation(
+            VoiceActivation.PROXIMITY_NAME,
+            "pv.activation.proximity",
+            "",
+            listOf(8, 16, 24, 32, 48),
+            dist,
+            true,
+            false,
+            false,
+            null,
+            0
+        )
+        val permissions = mapOf(
+            "pv.activation.proximity" to true,
+            "pv.activation.priority" to true,
+            "pv.line.proximity" to true
+        )
+        val configPacket = createConfigPacket(
+            UUID.randomUUID(),
+            captureInfo,
+            encryptionInfo,
+            setOf(proximityLine),
+            setOf(proximityActivation),
+            permissions
+        )
+        sendTcpToClient(configPacket)
+        LOGGER.info("Sent ConfigPacket to local PV client (distance=$dist)")
     }
 
     /** Creates ConfigPacket compatible with both Plasmo Voice 2.1.8 and 2.1.10+. */
@@ -282,8 +308,19 @@ class PvInboundAdapter : InboundGateway {
         ) as Packet<*>
     }
 
-    /** Sends a TCP packet to the local Plasmo Voice client via its channel handler. */
+    /** Sends a TCP packet to the local Plasmo Voice client safely. */
     fun sendTcpToClient(packet: Packet<*>) {
+        val mc = try { Minecraft.getInstance() } catch (_: Throwable) { null }
+        if (mc != null && !mc.isSameThread) {
+            mc.execute {
+                dispatchClientTcpPacket(packet)
+            }
+        } else {
+            dispatchClientTcpPacket(packet)
+        }
+    }
+
+    private fun dispatchClientTcpPacket(packet: Packet<*>) {
         try {
             val mvcClass = Class.forName("su.plo.voice.client.ModVoiceClient")
             val instance = mvcClass.getDeclaredField("INSTANCE").get(null) ?: return
@@ -291,11 +328,28 @@ class PvInboundAdapter : InboundGateway {
             val handler = handlerField.get(instance) ?: return
 
             val connection = Minecraft.getInstance().connection?.connection ?: return
-            val encoded = PacketTcpCodec.encode(packet) ?: return
-            val receiveMethod = handler.javaClass.getDeclaredMethod("receive", Connection::class.java, ByteArray::class.java).apply {
-                isAccessible = true
+
+            val receivePacketMethod = handler.javaClass.declaredMethods.firstOrNull {
+                it.name == "receive" && it.parameterTypes.size == 2 &&
+                Connection::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                Packet::class.java.isAssignableFrom(it.parameterTypes[1])
             }
-            receiveMethod.invoke(handler, connection, encoded)
+            if (receivePacketMethod != null) {
+                receivePacketMethod.isAccessible = true
+                receivePacketMethod.invoke(handler, connection, packet)
+                return
+            }
+
+            val encoded = PacketTcpCodec.encode(packet) ?: return
+            val receiveBytesMethod = handler.javaClass.declaredMethods.firstOrNull {
+                it.name == "receive" && it.parameterTypes.size == 2 &&
+                Connection::class.java.isAssignableFrom(it.parameterTypes[0]) &&
+                ByteArray::class.java.isAssignableFrom(it.parameterTypes[1])
+            }
+            if (receiveBytesMethod != null) {
+                receiveBytesMethod.isAccessible = true
+                receiveBytesMethod.invoke(handler, connection, encoded)
+            }
         } catch (e: Exception) {
             LOGGER.error("Failed to send TCP packet ${packet.javaClass.simpleName} to local PV client", e)
         }
@@ -334,6 +388,12 @@ class PvInboundAdapter : InboundGateway {
                 sock.receive(datagram)
 
                 this.clientAddress = datagram.socketAddress
+
+                if (!configSent && encryptedAesKey != null) {
+                    configSent = true
+                    sendConfigToClient()
+                    syncPlayerStates()
+                }
 
                 val data = ByteArray(datagram.length)
                 System.arraycopy(buffer, 0, data, 0, datagram.length)
