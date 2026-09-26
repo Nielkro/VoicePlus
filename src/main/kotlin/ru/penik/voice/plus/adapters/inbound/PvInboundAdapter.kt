@@ -185,7 +185,7 @@ class PvInboundAdapter : InboundGateway {
             val captureInfo = CaptureInfo(
                 48000,
                 1024,
-                CodecInfo("opus", mapOf("mode" to "voip", "bitrate" to "24000"))
+                CodecInfo("opus", mapOf("mode" to "VOIP", "bitrate" to "24000"))
             )
             val proximityLine = VoiceSourceLine(
                 VoiceSourceLine.PROXIMITY_NAME,
