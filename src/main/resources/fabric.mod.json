@@ -26,6 +26,12 @@
 				"value": "ru.penik.voice.plus.plugins.VoicePlusSvcPlugin",
 				"adapter": "kotlin"
 			}
+		],
+		"modmenu": [
+			{
+				"value": "ru.penik.voice.plus.plugins.VoicePlusModMenu",
+				"adapter": "kotlin"
+			}
 		]
 	},
 	"mixins": [

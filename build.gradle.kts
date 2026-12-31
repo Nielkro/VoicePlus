@@ -72,6 +72,7 @@ dependencies {
 	modImpl("net.fabricmc:fabric-language-kotlin:${prop("fabric_kotlin_version")}")
 
 	modCompOnly("maven.modrinth:simple-voice-chat:${prop("svc_version")}")
+	modCompOnly("maven.modrinth:modmenu:${prop("modmenu_version")}")
 
 	implementation("su.plo.voice:protocol:2.1.10")
 	"include"("su.plo.voice:protocol:2.1.10")
