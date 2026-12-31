@@ -12,10 +12,10 @@ object MetricsReporter {
      * Поставьте в false перед компиляцией, чтобы полностью отключить любую отправку телеметрии в этом jar.
      * Set to false before compilation to completely disable telemetry in this jar.
      */
-    const val TELEMETRY_ENABLED: Boolean = false
+    const val TELEMETRY_ENABLED: Boolean = true
 
     private val LOGGER = VoicePlusLogger.getLogger("VoicePlus-Metrics")
-    private const val MOD_VERSION = "1.1.0"
+    private const val MOD_VERSION = "1.2.0"
 
     private val HTTP_CLIENT = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(3))
@@ -43,9 +43,9 @@ object MetricsReporter {
             net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getModContainer("voice-plus-pv2svc")
                 .map { it.metadata.version.friendlyString }
-                .orElse("1.1.0-$mcVersion")
+                .orElse("1.2.0-$mcVersion")
         } catch (_: Throwable) {
-            "1.1.0-$mcVersion"
+            "1.2.0-$mcVersion"
         }
     }
 
