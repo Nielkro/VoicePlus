@@ -103,18 +103,10 @@ object VoicePlusPV2SVC : ClientModInitializer {
 				BridgeMode.DISABLED -> null
 				BridgeMode.SVC_TO_PV -> BridgeMode.SVC_TO_PV
 				BridgeMode.PV_TO_SVC -> BridgeMode.PV_TO_SVC
-				BridgeMode.AUTO -> {
-					if (hasSvcClient && isPvServer && !isSvcServer) {
-						BridgeMode.SVC_TO_PV
-					} else if (hasPvClient && isSvcServer && !isPvServer) {
-						BridgeMode.PV_TO_SVC
-					} else if (hasPvClient && !hasSvcClient) {
-						BridgeMode.PV_TO_SVC
-					} else if (hasSvcClient && !hasPvClient) {
-						BridgeMode.SVC_TO_PV
-					} else {
-						null
-					}
+				BridgeMode.AUTO -> when {
+					hasSvcClient && isPvServer && !isSvcServer -> BridgeMode.SVC_TO_PV
+					hasPvClient && isSvcServer && !isPvServer -> BridgeMode.PV_TO_SVC
+					else -> null
 				}
 			}
 
@@ -128,9 +120,6 @@ object VoicePlusPV2SVC : ClientModInitializer {
 					LOGGER.info("Activated SVC Client ⟷ PV Server bridge")
 				}
 				null, BridgeMode.DISABLED, BridgeMode.AUTO -> {
-					LOGGER.info("VoicePlus bridge is idle (pass-through / disabled)")
-				}
-				else -> {
 					LOGGER.info("VoicePlus bridge is idle (pass-through / disabled)")
 				}
 			}

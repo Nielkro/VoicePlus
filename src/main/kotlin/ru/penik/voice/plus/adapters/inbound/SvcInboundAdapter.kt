@@ -170,40 +170,48 @@ class SvcInboundAdapter : InboundGateway {
     }
 
     private fun handlePacketFromSvc(playerUuid: UUID, packetType: Byte, payload: ByteArray) {
-        if (packetType == 0x05.toByte()) { // AuthenticatePacket
-            LOGGER.info("Received AuthenticatePacket from local SVC client, sending AuthenticateAckPacket")
-            sendToLocalClient(playerUuid, 0x06.toByte(), ByteArray(0))
-        } else if (packetType == 0x09.toByte()) { // ConnectionCheckPacket
-            LOGGER.info("Received ConnectionCheckPacket from local SVC client, sending ConnectionCheckAckPacket")
-            sendToLocalClient(playerUuid, 0x0a.toByte(), ByteArray(0))
-            sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
-        } else if (packetType == 0x08.toByte()) { // KeepAlivePacket (0x08 in registry)
-            sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
-        } else if (packetType == 0x07.toByte()) { // PingPacket
-            try {
-                val input = com.google.common.io.ByteStreams.newDataInput(payload)
-                val pingId = input.readLong()
-                val out = com.google.common.io.ByteStreams.newDataOutput()
-                out.writeLong(pingId)
-                sendToLocalClient(playerUuid, 0x08.toByte(), out.toByteArray())
-            } catch (e: Exception) {}
-        } else if (packetType == 0x01.toByte()) { // MicPacket (microphone audio from local client)
-            try {
-                val input = com.google.common.io.ByteStreams.newDataInput(payload)
-                val dataLength = readVarInt(input)
-                val opusBytes = ByteArray(dataLength)
-                input.readFully(opusBytes)
-
-                val sequenceNumber = input.readLong()
-                val whispering = input.readBoolean()
-
-                // SVC sends a final empty-audio packet to signal end-of-speech — skip it.
-                // Sequence number is discarded here; VoiceHub assigns the outgoing seq.
-                if (opusBytes.isNotEmpty()) {
-                    micCb?.invoke(UniversalVoicePacket(playerUuid, opusBytes, 0, whispering, 0L))
+        when (packetType) {
+            0x05.toByte() -> { // AuthenticatePacket
+                LOGGER.info("Received AuthenticatePacket from local SVC client, sending AuthenticateAckPacket")
+                sendToLocalClient(playerUuid, 0x06.toByte(), ByteArray(0))
+            }
+            0x09.toByte() -> { // ConnectionCheckPacket
+                LOGGER.info("Received ConnectionCheckPacket from local SVC client, sending ConnectionCheckAckPacket")
+                sendToLocalClient(playerUuid, 0x0a.toByte(), ByteArray(0))
+                sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
+            }
+            0x08.toByte() -> { // KeepAlivePacket (0x08 in registry)
+                sendToLocalClient(playerUuid, 0x08.toByte(), ByteArray(0))
+            }
+            0x07.toByte() -> { // PingPacket
+                try {
+                    val input = com.google.common.io.ByteStreams.newDataInput(payload)
+                    val pingId = input.readLong()
+                    val out = com.google.common.io.ByteStreams.newDataOutput()
+                    out.writeLong(pingId)
+                    sendToLocalClient(playerUuid, 0x08.toByte(), out.toByteArray())
+                } catch (e: Exception) {
+                    LOGGER.debug("Failed to handle PingPacket from local SVC client", e)
                 }
-            } catch (e: Exception) {
-                LOGGER.error("Failed to translate packet from SVC", e)
+            }
+            0x01.toByte() -> { // MicPacket (microphone audio from local client)
+                try {
+                    val input = com.google.common.io.ByteStreams.newDataInput(payload)
+                    val dataLength = readVarInt(input)
+                    val opusBytes = ByteArray(dataLength)
+                    input.readFully(opusBytes)
+
+                    val sequenceNumber = input.readLong()
+                    val whispering = input.readBoolean()
+
+                    // SVC sends a final empty-audio packet to signal end-of-speech — skip it.
+                    // Sequence number is discarded here; VoiceHub assigns the outgoing seq.
+                    if (opusBytes.isNotEmpty()) {
+                        micCb?.invoke(UniversalVoicePacket(playerUuid, opusBytes, 0, whispering, 0L))
+                    }
+                } catch (e: Exception) {
+                    LOGGER.error("Failed to translate packet from SVC", e)
+                }
             }
         }
     }

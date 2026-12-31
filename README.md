@@ -1,19 +1,17 @@
 # Voice Plus (PV2SVC)
 
-A **client-side bridge** that lets you use **Simple Voice Chat (SVC)** on servers running **Plasmo Voice (PV)** — and lets SVC and PV players hear each other on the same server.
+A **client-side bidirectional bridge** between **Simple Voice Chat (SVC)** and **Plasmo Voice (PV)** — play with SVC on PV servers, or with PV on SVC servers, with no server-side changes.
 
-![Fabric](https://img.shields.io/badge/modloader-Fabric-1976d2) ![Minecraft](https://img.shields.io/badge/minecraft-1.21.4%20--%2026.3-4caf50) ![Client](https://img.shields.io/badge/side-Client-9c27b0)
+![Fabric](https://img.shields.io/badge/modloader-Fabric-1976d2) ![Minecraft](https://img.shields.io/badge/minecraft-1.21.4%20--%2026.4.1-4caf50) ![Client](https://img.shields.io/badge/side-Client-9c27b0)
 
 ---
 
 ## What does it do?
 
-Servers that use Plasmo Voice only allow **Plasmo Voice players** to talk. If you use Simple Voice Chat, you simply can't use voice chat there. **Voice Plus** fixes that without any server-side changes:
-
-- The mod connects to the server **as a Plasmo Voice client** (TCP handshake + encrypted UDP voice).
-- It runs a **local UDP proxy** on `127.0.0.1` that your Simple Voice Chat client connects to.
-- Voice audio is translated between the two protocols in real time, so **PV players and you (SVC) can talk to each other**.
-- You keep the familiar **SVC interface**: the volume/player list screen, player icons and the ability to adjust per-player volume.
+- **SVC Client ⟷ PV Server:** connects to the server as a Plasmo Voice client and exposes a local UDP proxy for your Simple Voice Chat client.
+- **PV Client ⟷ SVC Server:** connects to the server as a Simple Voice Chat client and exposes a local virtual Plasmo Voice server for your Plasmo Voice client.
+- **Automatic mode detection (`AUTO`):** detects your installed client mod and the server's voice channel, and stays idle (pass-through) when no bridge is needed.
+- Keeps the familiar voice chat UI (player list, icons, per-player volume adjustment).
 
 It's **fully client-side** — install it on your client and you're done. The server doesn't need this mod.
 
@@ -23,17 +21,15 @@ It's **fully client-side** — install it on your client and you're done. The se
 
 - **Fabric API**
 - **Fabric Language Kotlin**
-- **Simple Voice Chat** on your client
-- **Plasmo Voice** on the server you join
+- **Simple Voice Chat** on your client **and** **Plasmo Voice** on the server — *or* vice versa
 
 ---
 
 ## How it works
 
-1. Your Simple Voice Chat connects to a local virtual server that Voice Plus spins up.
-2. Voice Plus connects to the Plasmo Voice server on your behalf.
-3. Mic audio is converted to the Plasmo Voice format and sent to the server.
-4. Audio from other players is converted back and played through your Simple Voice Chat client.
+1. Your installed voice chat mod connects to a local virtual server that Voice Plus spins up on `127.0.0.1`.
+2. Voice Plus connects to the remote server using the opposite voice protocol.
+3. Voice audio is translated between SVC and PV in real time in both directions.
 
 ---
 
@@ -60,7 +56,7 @@ VoicePlus collects **100% anonymous, stateless telemetry data** solely to unders
 ./gradlew chiseledBuild
 ```
 
-The built jars for all supported versions (1.21.4, 1.21.11, 26.1, 26.2, 26.3) are placed in `versions/<version>/build/libs/`.
+The built jars for all supported versions (1.21.4, 1.21.11, 26.1, 26.2, 26.3, 26.4.1) are placed in `versions/<version>/build/libs/`.
 
 ---
 

@@ -25,12 +25,21 @@ val loom = project.extensions.getByName("loom") as LoomGradleExtensionAPI
 repositories {
 	maven {
 		url = uri("https://repo.plasmoverse.com/releases")
+		content {
+			includeGroupByRegex("su\\.plo(\\..*)?")
+		}
 	}
 	maven {
 		url = uri("https://repo.plo.su")
+		content {
+			includeGroupByRegex("su\\.plo(\\..*)?")
+		}
 	}
 	maven {
 		url = uri("https://api.modrinth.com/maven")
+		content {
+			includeGroup("maven.modrinth")
+		}
 	}
 }
 
